@@ -1,14 +1,13 @@
 # GenPic 2 Studio
 
-Offizielle Downloads für Windows und macOS.
+[Zur aktuellen Version](https://github.com/KSTYER1/genpic-releases/releases/latest) · [Alle verfügbaren Versionen](https://github.com/KSTYER1/genpic-releases/releases)
 
-## Download
+## Windows x64
 
-Veröffentlichte Versionen und ihre Änderungen findest du unter [Releases](https://github.com/KSTYER1/genpic-releases/releases).
+Lade unter **Assets** den Installer mit der Endung `.exe` herunter. Bei einer installierten Version kannst du unter **Einstellungen → App & Updates** nach Updates suchen. Windows kann beim Öffnen des Installers einen unbekannten Herausgeber anzeigen.
 
-- **Windows:** Installer für Windows x64.
-- **macOS:** Separate Downloads für Intel und Apple Silicon.
+## Mac mit Apple Silicon
 
-Installierte Versionen mit Update-Unterstützung können neue Versionen direkt in der App herunterladen.
+Lade unter **Assets** die Datei mit der Endung `-mac-arm64.zip` herunter. Entpacke die ZIP, beende GenPic und ersetze die App in „Programme“. Das Update erfolgt manuell. Intel-Macs werden nicht unterstützt.
 
-Dieses Repository enthält ausschließlich Downloadinformationen und fertige App-Pakete. Der Anwendungsquellcode ist privat.
+Die Dateien `latest.yml` und `.blockmap` verwendet der Windows-Updater. Die automatisch erzeugten Quellcode-Archive enthalten keine installierbare App. Der Anwendungsquellcode ist privat.
