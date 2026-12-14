@@ -1,0 +1,111 @@
+name: Keep the two newest GenPic downloads per platform
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: genpic-download-retention
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    if: github.repository == 'KSTYER1/genpic-releases' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Retain Windows and Apple Silicon packages independently
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLY: ${{ github.event_name == 'release' }}
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+
+          REPO = "KSTYER1/genpic-releases"
+
+          def api(path, delete=False):
+              args = ["gh", "api", f"repos/{REPO}/{path}"]
+              if delete:
+                  subprocess.run(args + ["--method", "DELETE"], check=True)
+              else:
+                  return json.loads(subprocess.check_output(args))
+
+          def classify(release):
+              version = release["tag_name"][1:]
+              installer = f"Com-GenPic-2-Setup-{version}-x64.exe"
+              packages = {
+                  "Windows": {installer, installer + ".blockmap", "latest.yml"},
+                  "Apple Silicon": {f"Com-GenPic-2-{version}-mac-arm64.zip"},
+              }
+              assets = release["assets"]
+              names = {a["name"] for a in assets}
+              if not names or len(names) != len(assets) or any(
+                  a["state"] != "uploaded" or a["size"] <= 0 or not a.get("digest")
+                  for a in assets
+              ):
+                  raise ValueError(f"Incomplete release {version}")
+              groups = {key: files for key, files in packages.items() if files <= names}
+              if names != set().union(*groups.values()):
+                  raise ValueError(f"Unrecognized or incomplete package in {version}")
+              return groups
+
+          def plan(releases):
+              stable = [r for r in releases if not r["draft"] and not r["prerelease"]
+                        and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", r["tag_name"])]
+              stable.sort(key=lambda r: tuple(map(int, r["tag_name"][1:].split("."))), reverse=True)
+              counts, removals = {}, []
+              for release in stable:
+                  groups = classify(release)
+                  expired = set()
+                  for platform, files in groups.items():
+                      counts[platform] = counts.get(platform, 0) + 1
+                      if counts[platform] > 2:
+                          expired.update(files)
+                  if expired:
+                      removals.append((release, expired))
+              return removals
+
+          def main():
+              if os.environ["GITHUB_REPOSITORY"] != REPO:
+                  raise ValueError("Unexpected repository")
+              dry = os.environ.get("APPLY") != "true"
+              pages = json.loads(subprocess.check_output([
+                  "gh", "api", f"repos/{REPO}/releases?per_page=100", "--paginate", "--slurp"
+              ]))
+              removals = plan([r for page in pages for r in page])
+              print(f"Dry run: {dry}. Releases to prune: {len(removals)}.")
+              if not removals:
+                  return
+              latest = api("releases/latest")["id"]
+              for release, expired in removals:
+                  tag = release["tag_name"]
+                  path = f"releases/{release['id']}"
+                  current = api(path)
+                  if (current["id"] == latest or current["draft"] or current["prerelease"]
+                          or current["tag_name"] != tag or current.get("immutable")
+                          or current["updated_at"] != release["updated_at"]
+                          or {(a["id"], a["name"], a["digest"]) for a in current["assets"]}
+                          != {(a["id"], a["name"], a["digest"]) for a in release["assets"]}):
+                      raise ValueError(f"Protected or changed release {tag}")
+                  print(tag, sorted(expired))
+                  if dry:
+                      continue
+                  if len(expired) == len(current["assets"]):
+                      subprocess.run(["gh", "release", "delete", tag, "--repo", REPO,
+                                      "--yes", "--cleanup-tag"], check=True)
+                  else:
+                      for a in current["assets"]:
+                          if a["name"] in expired:
+                              api(f"releases/assets/{a['id']}", delete=True)
+
+          if __name__ == "__main__":
+              main()
